@@ -66,7 +66,8 @@ docker compose up --build
 Compose starts PostgreSQL and Redis, applies `migrations/0001_init.up.sql` and
 `migrations/0002_mockpay.up.sql`, loads the development seed, then starts the API
 on port 8080 and the worker. The seed includes one event with eight seats. The
-default `MOCK_BEHAVIOR` is `success`.
+default `MOCK_BEHAVIOR` is `success`. For traces, run
+`make compose-observability` and open http://localhost:16686; see Observability.
 
 ```sh
 BASE=http://localhost:8080
@@ -131,8 +132,8 @@ make run-api
 The API and worker read the following environment variables. `DATABASE_URL` is
 required; everything else has a default. Compose forwards `HOLD_TTL`,
 `HOLD_RATE_LIMIT`, `PAYMENT_DEADLINE`, `PAYMENT_LEASE`, `PROVIDER_TIMEOUT`,
-`SWEEP_INTERVAL`, `METRICS_ADDR` and `MOCK_BEHAVIOR`, so manual demos need no
-file edits.
+`SWEEP_INTERVAL`, `METRICS_ADDR`, `MOCK_BEHAVIOR` and
+`OTEL_EXPORTER_OTLP_ENDPOINT`, so manual demos need no file edits.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -148,7 +149,7 @@ file edits.
 | `SWEEP_INTERVAL` | `5s` | Expiry sweeper period |
 | `PG_MAX_CONNS` | `25` | pgx pool size |
 | `MOCK_BEHAVIOR` | `success` | `success`, `decline`, `timeout_after_charge` or `unresolved` |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP HTTP collector; empty still generates and propagates trace ids |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP HTTP collector; `make compose-observability` points it at Jaeger; empty still generates and propagates trace ids |
 | `OTEL_SERVICE_NAME` | per binary | Overrides `ticket-checkout-api` / `ticket-checkout-worker` |
 
 ## HTTP API
@@ -312,10 +313,14 @@ Redis is a cache and a rate limiter, never an authority.
   (default `:9090`). Both registries include Go and process collectors.
 - OpenTelemetry: HTTP server spans, pgx query spans and provider-call spans are
   emitted. The `traceparent` is persisted on payment attempts and outbox rows,
-  and the worker resumes it for settlement and outbox handlers. Set
-  `OTEL_EXPORTER_OTLP_ENDPOINT` to an OTLP HTTP collector to export spans; with
-  no endpoint, trace ids are still generated and propagated. No collector is
-  bundled in Compose.
+  and the worker resumes it for settlement and outbox handlers. With no
+  endpoint, trace ids are still generated and propagated.
+- Local traces: `make compose-observability` starts the stack with the
+  `observability` profile, runs Jaeger and points both binaries at it. Exercise
+  the hold and payment flow, then open http://localhost:16686 and select
+  `ticket-checkout-api` or `ticket-checkout-worker`; a payment trace continues
+  from the API request into the worker. Plain `docker compose up` starts no
+  collector. Jaeger is local tooling, not part of the Phase 6 AWS target.
 
 ## Testing
 

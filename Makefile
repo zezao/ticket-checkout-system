@@ -8,7 +8,7 @@ BENCH_VUS ?= 50
 BENCH_DURATION ?= 30s
 
 .PHONY: build run-api run-worker test test-unit test-integration lint fmt vet tidy \
-	compose-up compose-down migrate migrate-down seed hooks \
+	compose-up compose-observability compose-down migrate migrate-down seed hooks \
 	bench bench-seed bench-hot bench-uniform bench-skewed bench-seatmap
 
 build:
@@ -47,6 +47,9 @@ hooks:
 
 compose-up:
 	docker compose up --build
+
+compose-observability:
+	OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 docker compose --profile observability up --build
 
 compose-down:
 	docker compose down -v

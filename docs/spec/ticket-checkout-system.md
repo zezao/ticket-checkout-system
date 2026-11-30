@@ -580,6 +580,7 @@ Instrument from Phase 1 so every later phase can be debugged from logs and metri
 
 - Structured JSON logs with `log/slog`, carrying `request_id`, `hold_id`, `payment_id` and `seat_id` where known.
 - OpenTelemetry spans for HTTP, pgx and provider calls. Store `traceparent` on outbox rows and payment attempts so a trace continues into the worker.
+- The local Compose stack can run Jaeger behind the `observability` profile for trace inspection. Jaeger is development tooling, not a deployment target; exporting traces from AWS is a Phase 6 concern.
 
 **Prometheus metrics**
 

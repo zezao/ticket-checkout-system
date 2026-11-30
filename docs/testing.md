@@ -417,9 +417,19 @@ docker compose exec -T postgres psql -U tickets -d tickets -c \
 HTTP requests, pgx queries and provider calls emit spans. Payment attempts and
 outbox rows store the `traceparent`, and the worker resumes it during settlement
 and outbox handling. With no collector configured, trace ids are still generated
-and propagated. To export, run an OTLP HTTP collector and set
-`OTEL_EXPORTER_OTLP_ENDPOINT` for both the API and worker; no collector is
-bundled in Compose.
+and propagated.
+
+For a trace UI, start the stack through the `observability` profile:
+
+```sh
+make compose-observability
+```
+
+Open http://localhost:16686 and select `ticket-checkout-api` or
+`ticket-checkout-worker`. A payment trace continues from the API request into
+settlement in the worker. To export to another OTLP HTTP collector, set
+`OTEL_EXPORTER_OTLP_ENDPOINT` for both the API and worker. Jaeger is local
+tooling only and is not deployed to AWS.
 
 ## Run the hard tests individually
 

@@ -25,6 +25,13 @@ services:
       timeout: 3s
       retries: 15
 
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    profiles: ["observability"]
+    ports:
+      - "16686:16686"
+      - "4318:4318"
+
   migrate:
     image: migrate/migrate:v4.18.3
     depends_on:
@@ -74,6 +81,7 @@ services:
       HOLD_TTL: ${HOLD_TTL:-10m}
       HOLD_RATE_LIMIT: ${HOLD_RATE_LIMIT:-60}
       PAYMENT_DEADLINE: ${PAYMENT_DEADLINE:-15m}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:
       - "8080:8080"
     command: ["/app/api"]
@@ -92,6 +100,7 @@ services:
       SWEEP_INTERVAL: ${SWEEP_INTERVAL:-5s}
       MOCK_BEHAVIOR: ${MOCK_BEHAVIOR:-success}
       METRICS_ADDR: ${METRICS_ADDR:-:9090}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:
       - "9090:9090"
     command: ["/app/worker"]
