@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: asdf-vm/actions/setup@v4
         with:
-          asdf_version: v0.20.0
+          asdf_version: 0.20.0
           github_token: ${{ github.token }}
       - name: Add asdf plugins
         run: |
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: asdf-vm/actions/setup@v4
         with:
-          asdf_version: v0.20.0
+          asdf_version: 0.20.0
           github_token: ${{ github.token }}
       - name: Add asdf plugins
         run: |
