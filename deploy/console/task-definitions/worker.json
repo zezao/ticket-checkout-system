@@ -1,0 +1,53 @@
+{
+  "family": "ticket-checkout-worker",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "256",
+  "memory": "512",
+  "runtimePlatform": {
+    "cpuArchitecture": "ARM64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "executionRoleArn": "arn:aws:iam::385361282841:role/ticket-checkout-ecs-execution-role",
+  "taskRoleArn": "arn:aws:iam::385361282841:role/ticket-checkout-ecs-task-role",
+  "containerDefinitions": [
+    {
+      "name": "worker",
+      "image": "385361282841.dkr.ecr.us-east-1.amazonaws.com/ticket-checkout:console",
+      "essential": true,
+      "command": ["/app/worker"],
+      "environment": [
+        {
+          "name": "METRICS_ADDR",
+          "value": ":9090"
+        },
+        {
+          "name": "PG_MAX_CONNS",
+          "value": "10"
+        },
+        {
+          "name": "MOCK_BEHAVIOR",
+          "value": "success"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "DATABASE_URL",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:385361282841:secret:ticket-checkout/database-url-s3hDsi"
+        },
+        {
+          "name": "REDIS_URL",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:385361282841:secret:ticket-checkout/redis-url-WldUFI"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/ticket-checkout-worker",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "ecs"
+        }
+      }
+    }
+  ]
+}

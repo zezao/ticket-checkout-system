@@ -394,6 +394,51 @@ ECS -> **Task definitions** -> `ticket-checkout-migrate` -> **Deploy** ->
 Repeat with family `ticket-checkout-seed` (same networking). The log line is
 `seed applied`, and the seed is idempotent.
 
+## Stage 7: API and worker task definitions, internal ALB
+
+### 1. API and worker task definitions
+
+Create these in ECS with the console JSON editor, using
+`deploy/console/task-definitions/api.json` and `worker.json`:
+
+- `ticket-checkout-api`: `/app/api`, port 8080, `HTTP_ADDR=:8080`,
+  `PG_MAX_CONNS=10`, both secrets, log group `/ecs/ticket-checkout-api`.
+- `ticket-checkout-worker`: `/app/worker`, no port mappings,
+  `METRICS_ADDR=:9090`, `PG_MAX_CONNS=10`, `MOCK_BEHAVIOR=success`, both
+  secrets, log group `/ecs/ticket-checkout-worker`.
+
+Both are the same ARM64 0.25 vCPU / 0.5 GiB image with the same roles.
+
+### 2. Target group
+
+In **EC2** -> **Target groups** -> **Create target group**:
+
+- Target type: **IP addresses**
+- Name: `ticket-checkout-api-tg`
+- Protocol HTTP, port 8080, IPv4
+- VPC: `ticket-checkout-vpc`
+- Health checks: HTTP, path `/healthz`, success codes 200, healthy threshold 2,
+  unhealthy threshold 3, timeout 5s, interval 15s
+- Tag: `Project=ticket-checkout`
+- Do not register targets yet; the ECS service registers task IPs.
+
+### 3. Internal Application Load Balancer
+
+In **EC2** -> **Load balancers** -> **Create load balancer** -> **Application
+Load Balancer**:
+
+- Name: `ticket-checkout-alb`
+- Scheme: **Internal**
+- IP address type: IPv4
+- VPC: `ticket-checkout-vpc`
+- Mappings: the two **private** subnets (`private1-us-east-1a`,
+  `private2-us-east-1b`)
+- Security group: `ticket-checkout-alb-sg` only (remove default)
+- Listener: HTTP port 80, default action forward to
+  `ticket-checkout-api-tg`
+- Tag: `Project=ticket-checkout`
+- Create and wait for state **Active**. Record the ALB DNS name and ARN.
+
 ## Resource names and tags
 
 Use these names consistently; the teardown command and later stages rely on
