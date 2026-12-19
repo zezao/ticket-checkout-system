@@ -14,6 +14,7 @@ BENCH_DURATION ?= 30s
 build:
 	$(GO) build -o bin/api ./cmd/api
 	$(GO) build -o bin/worker ./cmd/worker
+	$(GO) build -o bin/migrate ./cmd/migrate
 
 run-api:
 	DATABASE_URL="$(DATABASE_URL)" $(GO) run ./cmd/api

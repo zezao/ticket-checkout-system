@@ -55,6 +55,8 @@ linters:
             - $gostd
             - github.com/zezao/ticket-checkout-system
             - github.com/google/uuid
+            - github.com/golang-migrate/migrate
+            - github.com/jackc/pgx
 
 formatters:
   enable:
