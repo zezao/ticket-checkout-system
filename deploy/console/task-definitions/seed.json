@@ -1,0 +1,35 @@
+{
+  "family": "ticket-checkout-seed",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "256",
+  "memory": "512",
+  "runtimePlatform": {
+    "cpuArchitecture": "ARM64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "executionRoleArn": "arn:aws:iam::385361282841:role/ticket-checkout-ecs-execution-role",
+  "taskRoleArn": "arn:aws:iam::385361282841:role/ticket-checkout-ecs-task-role",
+  "containerDefinitions": [
+    {
+      "name": "seed",
+      "image": "385361282841.dkr.ecr.us-east-1.amazonaws.com/ticket-checkout:console",
+      "essential": true,
+      "command": ["/app/migrate", "seed"],
+      "secrets": [
+        {
+          "name": "DATABASE_URL",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:385361282841:secret:ticket-checkout/database-url-s3hDsi"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/ticket-checkout-seed",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "ecs"
+        }
+      }
+    }
+  ]
+}

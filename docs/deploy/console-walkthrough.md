@@ -361,6 +361,39 @@ In **ECS** -> **Clusters** -> **Create cluster**:
 - Container Insights: off (extra cost, not needed for the demo)
 - Tag: `Project=ticket-checkout`
 
+## Stage 6: Migrate and seed task definitions
+
+Use the ECS console's JSON editor (**Task definitions** -> **Create new task
+definition** -> **Create new task definition with JSON**) with the files in
+`deploy/console/task-definitions/`:
+
+- `migrate.json` (family `ticket-checkout-migrate`, command `/app/migrate up`)
+- `seed.json` (family `ticket-checkout-seed`, command `/app/migrate seed`)
+
+Both run the same `console` image on ARM64 Fargate, 0.25 vCPU / 0.5 GiB,
+`awsvpc`, with the execution role, task role and `DATABASE_URL` secret. The
+log groups from Stage 5 are configured as `awslogs` targets.
+
+### Run the migration task
+
+ECS -> **Task definitions** -> `ticket-checkout-migrate` -> **Deploy** ->
+**Run task**:
+
+- Launch type: FARGATE, platform version LATEST
+- Networking:
+  - VPC: `ticket-checkout-vpc`
+  - Subnets: the two **public** subnets (tasks need egress to ECR, Secrets
+    Manager and CloudWatch Logs; there is no NAT)
+  - Security group: `ticket-checkout-migrate-sg` only
+  - **Public IP: ENABLED**
+- Run the task and wait for status **STOPPED**. Open the task -> **Logs** and
+  confirm exit code 0 and the JSON line `migrations applied`.
+
+### Run the seed task
+
+Repeat with family `ticket-checkout-seed` (same networking). The log line is
+`seed applied`, and the seed is idempotent.
+
 ## Resource names and tags
 
 Use these names consistently; the teardown command and later stages rely on
