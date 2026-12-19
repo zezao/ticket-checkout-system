@@ -93,6 +93,57 @@ The ARN should look like
 Use `--profile ticket --region us-east-1` on every AWS CLI command in this
 walkthrough (or run `export AWS_PROFILE=ticket` in your shell).
 
+## Stage 1: Network and security groups
+
+All work in **VPC** in `us-east-1`.
+
+### 1. Create the VPC with the wizard
+
+1. **VPC** -> **Create VPC** -> choose **VPC and more**.
+2. Set:
+   - **Name tag auto-generation**: `ticket-checkout` (Custom)
+   - **IPv4 CIDR block**: `10.20.0.0/16`
+   - **IPv6 CIDR block**: no IPv6 CIDR block
+   - **Tenancy**: Default
+   - **Number of Availability Zones (AZs)**: 2, picking `us-east-1a` and `us-east-1b`
+   - **Number of public subnets**: 2
+   - **Number of private subnets**: 2
+   - **NAT gateways**: **None** (this is the cost trap we are avoiding)
+   - **VPC endpoints**: **None**
+   - **DNS options**: enable DNS hostnames and DNS resolution
+3. Create the VPC and wait until its state is **Available**.
+
+The wizard creates the internet gateway, public route table (with `0.0.0.0/0`
+to the internet gateway) and per-AZ private route tables (local route only).
+
+4. Add the project tag to the VPC: select `ticket-checkout-vpc` -> **Tags** ->
+   **Manage tags** -> add `Project=ticket-checkout`.
+
+Record: VPC id, the two public subnet ids, the two private subnet ids.
+
+### 2. Create the security groups
+
+Create these in **EC2 -> Security groups -> Create security group**, all in
+`ticket-checkout-vpc`, each with the tag `Project=ticket-checkout`. Leave the
+default outbound rules in place.
+
+| Security group | Inbound rules |
+| --- | --- |
+| `ticket-checkout-vpclink-sg` | none |
+| `ticket-checkout-alb-sg` | HTTP (TCP 80) from `ticket-checkout-vpclink-sg` |
+| `ticket-checkout-api-sg` | Custom TCP 8080 from `ticket-checkout-alb-sg` |
+| `ticket-checkout-worker-sg` | none |
+| `ticket-checkout-migrate-sg` | none |
+| `ticket-checkout-db-sg` | PostgreSQL (TCP 5432) from `ticket-checkout-api-sg`, `ticket-checkout-worker-sg`, `ticket-checkout-migrate-sg` |
+| `ticket-checkout-redis-sg` | Custom TCP 6379 from `ticket-checkout-api-sg`, `ticket-checkout-worker-sg` |
+
+Create them in the order listed; each rule that references another security
+group needs that group to exist first. In the console source field, pick
+**Security group** and select the referenced group by name.
+
+The worker and migrate groups have no inbound rules: worker has no ingress, and
+one-off migrate tasks only need egress.
+
 ## Resource names and tags
 
 Use these names consistently; the teardown command and later stages rely on
@@ -101,8 +152,8 @@ them.
 | Resource | Name |
 | --- | --- |
 | VPC | `ticket-checkout-vpc` |
-| Public subnets | `ticket-checkout-public-a`, `ticket-checkout-public-b` |
-| Private subnets | `ticket-checkout-private-a`, `ticket-checkout-private-b` |
+| Public subnets (wizard names) | `ticket-checkout-subnet-public1-us-east-1a`, `ticket-checkout-subnet-public2-us-east-1b` |
+| Private subnets (wizard names) | `ticket-checkout-subnet-private1-us-east-1a`, `ticket-checkout-subnet-private2-us-east-1b` |
 | Security groups | `ticket-checkout-alb-sg`, `ticket-checkout-vpclink-sg`, `ticket-checkout-api-sg`, `ticket-checkout-worker-sg`, `ticket-checkout-migrate-sg`, `ticket-checkout-db-sg`, `ticket-checkout-redis-sg` |
 | RDS instance / subnet group | `ticket-checkout-db` / `ticket-checkout-db-subnets` |
 | ElastiCache / subnet group | `ticket-checkout-redis` / `ticket-checkout-redis-subnets` |
