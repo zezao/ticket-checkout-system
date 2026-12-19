@@ -257,6 +257,46 @@ Create `ticket-checkout/redis-url` with **Other type of secret** ->
 Note the `rediss://` scheme (TLS) and the colon before the token (empty
 username). Tag `Project=ticket-checkout`, rotation off.
 
+## Stage 4: ECR and the application image
+
+Work in **ECR** in `us-east-1`.
+
+### 1. Create the repository
+
+**Repositories** -> **Create repository**:
+
+- Visibility: **Private**
+- Repository name: `ticket-checkout`
+- Tag immutability: mutable
+- Scan on push: on
+- Encryption: default (AES-256)
+- Tag: `Project=ticket-checkout`
+
+### 2. Build and push the image
+
+From the repository root, using the same image for api, worker, migrate and
+seed:
+
+```sh
+export AWS_PROFILE=ticket
+export AWS_REGION=us-east-1
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+
+aws ecr get-login-password --region "$AWS_REGION" | \
+  docker login --username AWS --password-stdin "$REGISTRY"
+
+docker build --platform linux/arm64 -t ticket-checkout:console .
+docker tag ticket-checkout:console "$REGISTRY/ticket-checkout:console"
+docker push "$REGISTRY/ticket-checkout:console"
+```
+
+The image is built for **linux/arm64** to match the ARM64 Fargate task
+definitions (Graviton pricing is lower and the Go binaries are static).
+
+Record the image URI:
+`<account-id>.dkr.ecr.us-east-1.amazonaws.com/ticket-checkout:console`.
+
 ## Resource names and tags
 
 Use these names consistently; the teardown command and later stages rely on
