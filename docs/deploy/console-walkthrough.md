@@ -144,6 +144,71 @@ group needs that group to exist first. In the console source field, pick
 The worker and migrate groups have no inbound rules: worker has no ingress, and
 one-off migrate tasks only need egress.
 
+## Stage 2: RDS PostgreSQL
+
+Work in **RDS** in `us-east-1`.
+
+### 1. Create the DB subnet group
+
+1. **Subnet groups** -> **Create DB subnet group**.
+   - Name: `ticket-checkout-db-subnets`
+   - Description: `Private subnets for ticket-checkout PostgreSQL`
+   - VPC: `ticket-checkout-vpc`
+   - Availability zones: `us-east-1a` -> `ticket-checkout-subnet-private1-us-east-1a`,
+     `us-east-1b` -> `ticket-checkout-subnet-private2-us-east-1b`
+2. Create the group.
+
+### 2. Create the database
+
+1. **Databases** -> **Create database** -> **Standard create**.
+2. **Engine options**: PostgreSQL, engine version **PostgreSQL 17** (latest 17.x).
+3. **Templates**: Free tier (then confirm the settings below; adjust anything
+   the template locked in).
+4. **Settings**:
+   - DB instance identifier: `ticket-checkout-db`
+   - Credentials management: **Self managed**
+   - Master username: `tickets_admin`
+   - Master password: generate a 24-character alphanumeric password and store
+     it safely (`LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24; echo`).
+     Keep it URL-safe: alphanumeric only.
+5. **Instance configuration**: Burstable classes, `db.t4g.micro`.
+6. **Storage**: 20 GiB, gp3 if offered, storage autoscaling **off**.
+7. **Availability & durability**: **Single-AZ** (Multi-AZ off).
+8. **Connectivity**:
+   - Compute resource: **Don't connect to an EC2 compute resource**
+   - Network type: IPv4
+   - VPC: `ticket-checkout-vpc`
+   - DB subnet group: `ticket-checkout-db-subnets`
+   - Public access: **No**
+   - VPC security group: **Choose existing** -> `ticket-checkout-db-sg`
+     (remove the default group)
+   - Availability zone: No preference
+9. **Additional configuration**:
+   - Initial database name: `tickets` (must set this; otherwise no database is created)
+   - DB parameter group: default
+   - Backup retention: 1 day
+   - Encryption: default AWS managed key
+   - Deletion protection: **off** (easy teardown; do not expose this setup in production)
+   - Performance Insights, Enhanced Monitoring and log exports: off
+   - Auto minor version upgrade: off
+10. Add the `Project=ticket-checkout` tag and create the database. Wait for
+    status **Available** (several minutes).
+
+Record the **endpoint** (for example
+`ticket-checkout-db.xxxxx.us-east-1.rds.amazonaws.com`) and port `5432`.
+
+### 3. Store the database URL in Secrets Manager
+
+In **Secrets Manager** -> **Store a new secret**:
+
+- Secret type: **Other type of secret** -> **Plaintext** tab
+- Value:
+  `postgres://tickets_admin:<password>@<rds-endpoint>:5432/tickets?sslmode=require`
+- Secret name: `ticket-checkout/database-url`
+- Tag: `Project=ticket-checkout`
+- Automatic rotation: off
+- Encryption key: default `aws/secretsmanager`
+
 ## Resource names and tags
 
 Use these names consistently; the teardown command and later stages rely on
