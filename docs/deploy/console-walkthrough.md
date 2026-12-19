@@ -209,6 +209,54 @@ In **Secrets Manager** -> **Store a new secret**:
 - Automatic rotation: off
 - Encryption key: default `aws/secretsmanager`
 
+## Stage 3: ElastiCache Redis
+
+Work in **ElastiCache** in `us-east-1`.
+
+### 1. Create the cache subnet group
+
+**Subnet groups** -> **Create subnet group**:
+
+- Name: `ticket-checkout-redis-subnets`
+- Description: `Private subnets for ticket-checkout Redis`
+- VPC: `ticket-checkout-vpc`
+- Select **only the private subnets**:
+  `ticket-checkout-subnet-private1-us-east-1a` and
+  `ticket-checkout-subnet-private2-us-east-1b`
+
+### 2. Create the cache
+
+**Redis OSS caches** -> **Create** (configure it yourself, not a serverless
+cache):
+
+- Name: `ticket-checkout-redis`
+- Engine: **Redis OSS**, version **7.1** (latest 7.x)
+- Deployment: node-based, **cluster mode disabled**, **1 node** (0 replicas),
+  Multi-AZ off
+- Node type: `cache.t4g.micro`
+- Subnet group: `ticket-checkout-redis-subnets`
+- Security group: `ticket-checkout-redis-sg` (remove any default group)
+- Encryption at rest: enabled (AWS managed key)
+- Encryption in transit: enabled (TLS)
+- Auth token: set a 32-character alphanumeric token and save it
+  (`LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32; echo`)
+- Automatic backups: off / retention 0
+- Deletion protection: off
+- Tag: `Project=ticket-checkout`
+
+Create the cache and wait for status **Available** (several minutes). Record
+the **primary endpoint** (host and port 6379).
+
+### 3. Store the Redis URL in Secrets Manager
+
+Create `ticket-checkout/redis-url` with **Other type of secret** ->
+**Plaintext**:
+
+`rediss://:<auth-token>@<primary-endpoint>:6379/0`
+
+Note the `rediss://` scheme (TLS) and the colon before the token (empty
+username). Tag `Project=ticket-checkout`, rotation off.
+
 ## Resource names and tags
 
 Use these names consistently; the teardown command and later stages rely on
