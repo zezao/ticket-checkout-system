@@ -297,6 +297,70 @@ definitions (Graviton pricing is lower and the Go binaries are static).
 Record the image URI:
 `<account-id>.dkr.ecr.us-east-1.amazonaws.com/ticket-checkout:console`.
 
+## Stage 5: IAM roles, log groups and the ECS cluster
+
+### 1. ECS execution role
+
+In **IAM** -> **Roles** -> **Create role**:
+
+- Trusted entity type: **AWS service**
+- Use case: **Elastic Container Service** -> **Elastic Container Service Task**
+  (trust policy principal `ecs-tasks.amazonaws.com`)
+- Attach managed policy: `AmazonECSTaskExecutionRolePolicy`
+- Role name: `ticket-checkout-ecs-execution-role`
+- Tag: `Project=ticket-checkout`
+
+Then add an inline policy (role -> **Add permissions** -> **Create inline
+policy** -> JSON) so ECS can inject the secrets into containers:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": [
+        "arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticket-checkout/database-url-*",
+        "arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticket-checkout/redis-url-*",
+        "arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticket-checkout/smoke-password-*"
+      ]
+    }
+  ]
+}
+```
+
+Name the policy `ticket-checkout-ecs-secrets`.
+
+### 2. ECS task role
+
+Create a second role the same way (AWS service -> Elastic Container Service ->
+Elastic Container Service Task):
+
+- Name: `ticket-checkout-ecs-task-role`
+- No permissions attached (the application does not call AWS APIs)
+- Tag: `Project=ticket-checkout`
+
+### 3. Log groups
+
+In **CloudWatch** -> **Log groups**, create these four groups with retention
+**7 days**, log class Standard, default encryption, tag
+`Project=ticket-checkout`:
+
+- `/ecs/ticket-checkout-api`
+- `/ecs/ticket-checkout-worker`
+- `/ecs/ticket-checkout-migrate`
+- `/ecs/ticket-checkout-seed`
+
+### 4. ECS cluster
+
+In **ECS** -> **Clusters** -> **Create cluster**:
+
+- Cluster name: `ticket-checkout-cluster`
+- Infrastructure: **AWS Fargate** only (no EC2 instances)
+- Container Insights: off (extra cost, not needed for the demo)
+- Tag: `Project=ticket-checkout`
+
 ## Resource names and tags
 
 Use these names consistently; the teardown command and later stages rely on
