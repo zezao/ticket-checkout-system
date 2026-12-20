@@ -76,7 +76,8 @@ call 401 "$API_URL/events"
 
 echo "3. list events with the Cognito token"
 call 200 "${AUTH[@]}" "$API_URL/events"
-EVENT_ID=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["events"][0]["id"])' "$BODY")
+EVENT_ID=$(python3 -c 'import json,sys; e=json.load(open(sys.argv[1])).get("events") or []; print(e[0]["id"] if e else "")' "$BODY")
+[ -n "$EVENT_ID" ] || die "no events returned; run the seed task (ticket-checkout-seed) on a demo stack"
 echo "   event=$EVENT_ID"
 
 echo "4. list seats"
