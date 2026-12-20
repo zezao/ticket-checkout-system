@@ -535,6 +535,76 @@ In **Secrets Manager** create `ticket-checkout/smoke-password`:
 `Project=ticket-checkout`, rotation off. The execution role already allows
 `ticket-checkout/smoke-password-*`.
 
+## Stage 10: API Gateway HTTP API, VPC link and JWT authorizer
+
+Everything here uses the `us-east-1` endpoint.
+
+### 1. VPC link
+
+**API Gateway** -> **VPC links** -> **Create**:
+
+- Name: `ticket-checkout-vpclink`
+- VPC: `ticket-checkout-vpc`
+- Subnets: the two **private** subnets (`private1-us-east-1a`,
+  `private2-us-east-1b`)
+- Security group: `ticket-checkout-vpclink-sg` only
+- Tag: `Project=ticket-checkout`
+
+Wait until status is **Available** (a few minutes).
+
+### 2. HTTP API and integration
+
+**APIs** -> **Create API** -> **HTTP API** -> **Build**:
+
+- API name: `ticket-checkout-api`
+- If the wizard forces an integration, use the settings below; otherwise skip
+  integrations and add one after the API exists.
+- Integration:
+  - Integration type: private integration (HTTP proxy through VPC link)
+  - Method: `ANY`
+  - Integration URI: the ALB listener ARN
+    `arn:aws:elasticloadbalancing:us-east-1:385361282841:listener/app/ticket-checkout-alb/c6bf147ab0a0a93e/f5d2ffc0d6afd1c3`
+  - Connection type: **VPC link**, `ticket-checkout-vpclink`
+  - Payload format version: `1.0`
+  - **Parameter mapping** (request parameters):
+    - `overwrite:path` = `$request.path` (private integrations otherwise
+      prepend the stage to the backend path)
+    - `overwrite:header.X-User-ID` = `$context.authorizer.claims.sub`
+      (overwrites any client-supplied header with the verified Cognito `sub`)
+- Tag: `Project=ticket-checkout`
+
+### 3. JWT authorizer
+
+**Authorization** -> **Manage authorizers** -> **Create**:
+
+- Authorizer type: **JWT**
+- Name: `cognito`
+- Identity source: `$request.header.Authorization`
+- Issuer URL:
+  `https://cognito-idp.us-east-1.amazonaws.com/us-east-1_mpWqSDF6k`
+- Audience: `ri40pgkti653kpm59mmbdgq11`
+- Create
+
+### 4. Routes
+
+Create these routes attached to the private integration. No `$default` or
+`/metrics` route.
+
+| Method | Path | Authorization |
+| --- | --- | --- |
+| GET | `/healthz` | none |
+| GET | `/readyz` | none |
+| GET | `/events` | JWT `cognito` |
+| GET | `/events/{id}` | JWT `cognito` |
+| GET | `/events/{id}/seats` | JWT `cognito` |
+| POST | `/events/{id}/holds` | JWT `cognito` |
+| GET | `/holds/{id}` | JWT `cognito` |
+| DELETE | `/holds/{id}` | JWT `cognito` |
+| POST | `/holds/{id}/payment` | JWT `cognito` |
+
+Confirm the `$default` stage exists with auto-deploy on, and record the invoke
+URL `https://<api-id>.execute-api.us-east-1.amazonaws.com`.
+
 ## Resource names and tags
 
 Use these names consistently; the teardown command and later stages rely on
