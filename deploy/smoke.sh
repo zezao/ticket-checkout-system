@@ -8,11 +8,17 @@
 
 set -euo pipefail
 
-AWS_PROFILE="${AWS_PROFILE:-ticket}"
+if [ -n "${AWS_PROFILE:-}" ] || [ -z "${AWS_ACCESS_KEY_ID:-}" ]; then
+  export AWS_PROFILE="${AWS_PROFILE:-ticket}"
+fi
 AWS_REGION="${AWS_REGION:-us-east-1}"
-export AWS_PROFILE AWS_REGION
+export AWS_REGION
 
-AWS=(aws --profile "$AWS_PROFILE" --region "$AWS_REGION" --cli-connect-timeout 1)
+if [ -n "${AWS_PROFILE:-}" ]; then
+  AWS=(aws --profile "$AWS_PROFILE" --region "$AWS_REGION" --cli-connect-timeout 1)
+else
+  AWS=(aws --region "$AWS_REGION" --cli-connect-timeout 1)
+fi
 
 die() {
   echo "smoke: $*" >&2

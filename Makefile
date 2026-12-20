@@ -6,10 +6,17 @@ DATABASE_URL ?= postgres://tickets:tickets@localhost:5432/tickets?sslmode=disabl
 BENCH_EVENT_ID ?= 0199b000-0000-7000-8000-000000000001
 BENCH_VUS ?= 50
 BENCH_DURATION ?= 30s
+AWS_PROFILE ?= ticket
+AWS_REGION ?= us-east-1
+PROJECT ?= ticket-checkout
+IMAGE_TAG ?= latest
+TF_DIR := deploy/terraform
+TF_STATE_BUCKET ?= $(PROJECT)-tfstate-$(shell AWS_PROFILE=$(AWS_PROFILE) AWS_REGION=$(AWS_REGION) AWS_PAGER= aws sts get-caller-identity --query Account --output text 2>/dev/null || echo unknown)
 
 .PHONY: build run-api run-worker test test-unit test-integration lint fmt vet tidy \
 	compose-up compose-observability compose-down migrate migrate-down seed hooks \
-	bench bench-seed bench-hot bench-uniform bench-skewed bench-seatmap
+	bench bench-seed bench-hot bench-uniform bench-skewed bench-seatmap \
+	bootstrap smoke tf-init tf-plan tf-apply tf-destroy
 
 build:
 	$(GO) build -o bin/api ./cmd/api
@@ -86,3 +93,25 @@ bench-skewed:
 
 bench-seatmap:
 	BENCH_EVENT_ID=$(BENCH_EVENT_ID) BENCH_VUS=$(BENCH_VUS) BENCH_DURATION=$(BENCH_DURATION) ./bench/run.sh seatmap
+
+bootstrap:
+	./deploy/bootstrap.sh
+
+smoke:
+	./deploy/smoke.sh
+
+tf-init:
+	AWS_PROFILE=$(AWS_PROFILE) AWS_REGION=$(AWS_REGION) terraform -chdir=$(TF_DIR) init \
+		-input=false -backend-config="bucket=$(TF_STATE_BUCKET)"
+
+tf-plan:
+	AWS_PROFILE=$(AWS_PROFILE) AWS_REGION=$(AWS_REGION) terraform -chdir=$(TF_DIR) plan \
+		-input=false -var="image_tag=$(IMAGE_TAG)"
+
+tf-apply:
+	AWS_PROFILE=$(AWS_PROFILE) AWS_REGION=$(AWS_REGION) terraform -chdir=$(TF_DIR) apply \
+		-input=false -var="image_tag=$(IMAGE_TAG)"
+
+tf-destroy:
+	AWS_PROFILE=$(AWS_PROFILE) AWS_REGION=$(AWS_REGION) terraform -chdir=$(TF_DIR) destroy \
+		-input=false -auto-approve

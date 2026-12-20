@@ -1,0 +1,115 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  TF_VERSION: "1.17.3"
+  PROJECT: ticket-checkout
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: asdf-vm/actions/setup@v4
+        with:
+          asdf_version: 0.20.0
+          github_token: ${{ github.token }}
+      - name: Add asdf plugins
+        run: |
+          asdf plugin add golang || true
+          asdf plugin add golangci-lint || true
+      - uses: asdf-vm/actions/install@v4
+        with:
+          github_token: ${{ github.token }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.asdf/installs/golang/*/packages/pkg/mod
+            ~/.cache/go-build
+          key: ${{ runner.os }}-go-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+      - run: golangci-lint run
+      - run: go test -race ./...
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: GitHubActionsDeploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Terraform init
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          terraform -chdir=deploy/terraform init -input=false \
+            -backend-config="bucket=${PROJECT}-tfstate-${ACCOUNT_ID}"
+
+      - name: Ensure ECR repository exists
+        run: |
+          terraform -chdir=deploy/terraform apply -auto-approve -input=false \
+            -target=aws_ecr_repository.app -target=aws_ecr_lifecycle_policy.app
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          aws ecr get-login-password --region "$AWS_REGION" |
+            docker login --username AWS --password-stdin "$REGISTRY"
+          docker buildx build --platform linux/arm64 \
+            -t "${REGISTRY}/${PROJECT}:${GITHUB_SHA}" --push .
+
+      - name: Terraform apply
+        run: |
+          terraform -chdir=deploy/terraform apply -auto-approve -input=false \
+            -var="image_tag=${GITHUB_SHA}"
+
+      - name: Run database migrations
+        run: ./deploy/run-ecs-task.sh ticket-checkout-migrate
+
+      - name: Seed demo data
+        if: ${{ vars.SEED_DATA != 'false' }}
+        run: ./deploy/run-ecs-task.sh ticket-checkout-seed
+
+      - name: Roll services
+        run: |
+          aws ecs update-service --cluster ticket-checkout-cluster \
+            --service ticket-checkout-api --force-new-deployment \
+            --query 'service.serviceName' --output text
+          aws ecs update-service --cluster ticket-checkout-cluster \
+            --service ticket-checkout-worker --force-new-deployment \
+            --query 'service.serviceName' --output text
+          aws ecs wait services-stable --cluster ticket-checkout-cluster \
+            --services ticket-checkout-api ticket-checkout-worker
+
+      - name: Smoke test
+        run: ./deploy/smoke.sh

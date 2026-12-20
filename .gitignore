@@ -6,3 +6,7 @@ coverage.*
 .env
 .env.*
 !.env.example
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info

@@ -57,12 +57,20 @@ for id in $VPC_LINK_IDS; do
 done
 if [ "$YES" -eq 1 ] && have "$VPC_LINK_IDS"; then
   say "waiting for vpc links to be deleted..."
+  vpc_links_gone=0
   for _ in $(seq 1 60); do
     left=$("${AWS[@]}" apigatewayv2 get-vpc-links \
       --query "length(Items[?starts_with(Name,'${PREFIX}')])" --output text 2>/dev/null || echo 0)
-    [ "$left" = "0" ] && break
+    if [ "$left" = "0" ]; then
+      vpc_links_gone=1
+      break
+    fi
     sleep 5
   done
+  if [ "$vpc_links_gone" -ne 1 ]; then
+    say "ERROR: vpc links still present after wait" >&2
+    exit 1
+  fi
 fi
 
 # -------------------------------------------------------------------- Cognito
@@ -73,7 +81,7 @@ for pool in $POOLS; do
   tag=$("${AWS[@]}" cognito-idp list-tags-for-resource \
     --resource-arn "arn:aws:cognito-idp:${AWS_REGION}:${ACCOUNT_ID}:userpool/${pool}" \
     --query 'Tags.Project' --output text 2>/dev/null || true)
-  if [ "$tag" = "$PROJECT" ] || [ "$pool" = "None" ]; then
+  if [ "$tag" = "$PROJECT" ]; then
     POOL_IDS="$POOL_IDS $pool"
   fi
 done
@@ -116,12 +124,20 @@ if "${AWS[@]}" ecs describe-clusters --clusters "$CLUSTER" \
   done
   if [ "$YES" -eq 1 ] && have "$SERVICES"; then
     say "waiting for ecs services to drain..."
+    services_gone=0
     for _ in $(seq 1 60); do
       active=$("${AWS[@]}" ecs describe-services --cluster "$CLUSTER" \
         --services $SERVICES --query 'length(services[?status==`ACTIVE`])' --output text 2>/dev/null || echo 0)
-      [ "$active" = "0" ] && break
+      if [ "$active" = "0" ]; then
+        services_gone=1
+        break
+      fi
       sleep 5
     done
+    if [ "$services_gone" -ne 1 ]; then
+      say "ERROR: ecs services still active in ${CLUSTER}" >&2
+      exit 1
+    fi
   fi
   say "ecs cluster: $CLUSTER"
   if [ "$YES" -eq 1 ]; then
@@ -153,12 +169,20 @@ for lb in $LB_ARNS; do
 done
 if [ "$YES" -eq 1 ] && have "$LB_ARNS"; then
   say "waiting for load balancer to be deleted..."
+  lbs_gone=0
   for _ in $(seq 1 60); do
     left=$("${AWS[@]}" elbv2 describe-load-balancers \
       --query "length(LoadBalancers[?starts_with(LoadBalancerName,'${PREFIX}')])" --output text 2>/dev/null || echo 0)
-    [ "$left" = "0" ] && break
+    if [ "$left" = "0" ]; then
+      lbs_gone=1
+      break
+    fi
     sleep 5
   done
+  if [ "$lbs_gone" -ne 1 ]; then
+    say "ERROR: load balancer still present after wait" >&2
+    exit 1
+  fi
 fi
 
 TG_ARNS=$("${AWS[@]}" elbv2 describe-target-groups \
@@ -231,12 +255,20 @@ for rg in $RG_IDS; do
 done
 if [ "$YES" -eq 1 ] && have "$RG_IDS"; then
   say "waiting for elasticache replication groups to be deleted..."
+  rgs_gone=0
   for _ in $(seq 1 90); do
     left=$("${AWS[@]}" elasticache describe-replication-groups \
       --query "length(ReplicationGroups[?starts_with(ReplicationGroupId,'${PREFIX}')])" --output text 2>/dev/null || echo 0)
-    [ "$left" = "0" ] && break
+    if [ "$left" = "0" ]; then
+      rgs_gone=1
+      break
+    fi
     sleep 5
   done
+  if [ "$rgs_gone" -ne 1 ]; then
+    say "ERROR: elasticache replication groups still present after wait" >&2
+    exit 1
+  fi
 fi
 CACHE_SUBNETS=$("${AWS[@]}" elasticache describe-cache-subnet-groups \
   --query "CacheSubnetGroups[?starts_with(CacheSubnetGroupName,'${PREFIX}')].CacheSubnetGroupName" --output text 2>/dev/null || true)

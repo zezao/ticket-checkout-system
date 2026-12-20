@@ -1,11 +1,12 @@
 # Ticket Checkout System
 
 A Go ticket-checkout backend where PostgreSQL alone decides who owns a seat. The
-repository implements Phases 1 to 5: the foundation, seat reservation, payments
+repository implements Phases 1 to 6: the foundation, seat reservation, payments
 with an idempotent settlement worker and in-process mock provider, the Redis
 cache/rate limiter, outbox relay, Prometheus metrics and OpenTelemetry tracing,
-and a benchmark baseline. Customers browse events, hold a seat, pay through the
-mock, and receive a confirmed order. Deployment arrives in Phase 6.
+a benchmark baseline, and an AWS deployment with Terraform and GitHub Actions.
+Customers browse events, hold a seat, pay through the mock, and receive a
+confirmed order.
 
 ## Architecture
 
@@ -377,6 +378,28 @@ uniform outbox lag fell from ~26 s to ~1.1 s without losing hold throughput
 ([tuning report](docs/benchmarks/2026-11-24-outbox-relay-tuning.md)). No
 pass/fail thresholds are set.
 
+## Deployment
+
+The AWS stack lives in `deploy/terraform/` (region `us-east-1`): ECS Fargate
+api + worker services from one ARM64 image, an internal ALB fronted by an API
+Gateway HTTP API with a Cognito JWT authorizer, RDS PostgreSQL 17,
+ElastiCache Redis 7.1, ECR, Secrets Manager and CloudWatch Logs. Fargate tasks
+use public subnets with public IPs for egress and no NAT gateway; RDS and Redis
+stay in private subnets.
+
+```sh
+./deploy/bootstrap.sh   # once: S3 Terraform state bucket + GitHub OIDC deploy role
+```
+
+Then add the `AWS_ROLE_ARN` repository variable in GitHub. Pushes to `main` run
+the tests, build and push the image, apply Terraform, run the migration/seed
+ECS tasks, roll the services and run `deploy/smoke.sh` through the API Gateway
+(see `.github/workflows/deploy.yml`). Destroy from **Actions → Destroy**, or
+locally with `make tf-destroy`. Details and the local Terraform workflow are in
+[`docs/deploy/README.md`](docs/deploy/README.md); the manual console
+walkthrough used for the first deployment is in
+[`docs/deploy/console-walkthrough.md`](docs/deploy/console-walkthrough.md).
+
 ## Project layout
 
 ```text
@@ -404,7 +427,9 @@ bench/                  k6 scenarios, benchmark seed and runner
 docs/adr/               architecture decision records
 docs/benchmarks/        benchmark protocol, baseline and raw runs
 docs/runbooks/          operational procedures
-deploy/                 infrastructure as code (Phase 6)
+deploy/                 infrastructure as code, bootstrap, smoke and teardown scripts
+  terraform/            VPC, RDS, ElastiCache, ECS, ALB, API Gateway, Cognito
+  console/              task definitions for the manual console walkthrough
 ```
 
 ## Architecture decisions
@@ -422,6 +447,6 @@ deploy/                 infrastructure as code (Phase 6)
 - [x] Phase 3: payments, settlement worker, mock provider, fault injection
 - [x] Phase 4: Redis cache, rate limiting, outbox relay, metrics, tracing
 - [x] Phase 5: benchmarks
-- [ ] Phase 6: AWS deployment
+- [x] Phase 6: AWS deployment
 
 The implementation spec is at `docs/spec/ticket-checkout-system.md`.
