@@ -64,6 +64,9 @@ else
 fi
 
 # ------------------------------------------------------------ deploy IAM role
+GITHUB_OWNER="${GITHUB_REPO%%/*}"
+GITHUB_NAME="${GITHUB_REPO#*/}"
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -82,7 +85,10 @@ cat > "$TMP/trust.json" <<EOF
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
         },
         "StringLike": {
-          "token.actions.githubusercontent.com:sub": "repo:${GITHUB_REPO}:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub": [
+            "repo:${GITHUB_REPO}:ref:refs/heads/main",
+            "repo:${GITHUB_OWNER}@*/${GITHUB_NAME}@*:ref:refs/heads/main"
+          ]
         }
       }
     }
