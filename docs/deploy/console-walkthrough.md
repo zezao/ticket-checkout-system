@@ -605,6 +605,52 @@ Create these routes attached to the private integration. No `$default` or
 Confirm the `$default` stage exists with auto-deploy on, and record the invoke
 URL `https://<api-id>.execute-api.us-east-1.amazonaws.com`.
 
+## Stage 11: Smoke test
+
+Run the smoke script from the repository root:
+
+```sh
+./deploy/smoke.sh
+```
+
+It discovers the API, user pool, app client and smoke password from AWS,
+signs in through Cognito, and walks the stack through API Gateway:
+
+1. `GET /healthz` and `/readyz` return 200
+2. `GET /events` without a token returns 401
+3. `GET /events` and `/events/{id}/seats` with the ID token return seeded data
+4. `POST /events/{id}/holds` succeeds with a deliberately bogus `X-User-ID`
+   header, proving API Gateway overwrites it with the JWT `sub`
+5. `POST /holds/{id}/payment` returns 202
+6. Polling `GET /holds/{id}` reaches `confirmed` with `payment.status`
+   `succeeded` once the worker settles
+
+The script leaves one confirmed order/seat behind; re-run the seed ECS task if
+you need a fresh set of available seats.
+
+## Stage 12: Teardown
+
+```sh
+./deploy/console-teardown.sh          # dry-run: lists every resource found
+./deploy/console-teardown.sh --yes    # deletes them in dependency order
+```
+
+The script discovers resources by the `Project=ticket-checkout` tag and the
+`ticket-checkout-*` names, removes API Gateway/Cognito/ECS/ALB/RDS/ElastiCache/
+ECR/logs/secrets first, waits for asynchronous deletes, then removes security
+groups, subnets, route tables, the internet gateway, the VPC and the IAM roles.
+RDS and ElastiCache deletion can take several minutes. ECS task definitions
+are deregistered rather than deleted because AWS keeps inactive revisions.
+
+After it finishes, verify the account is clean (empty results for the project):
+
+```sh
+aws ec2 describe-vpcs --filters Name=tag:Key,Values=Project --profile ticket --region us-east-1
+aws ecs list-clusters --profile ticket --region us-east-1
+aws rds describe-db-instances --profile ticket --region us-east-1
+aws elasticache describe-replication-groups --profile ticket --region us-east-1
+```
+
 ## Resource names and tags
 
 Use these names consistently; the teardown command and later stages rely on
