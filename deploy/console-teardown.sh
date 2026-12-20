@@ -80,6 +80,9 @@ done
 for pool in $POOL_IDS; do
   say "cognito user pool: $pool"
   if [ "$YES" -eq 1 ]; then
+    # The current console enables deletion protection by default.
+    "${AWS[@]}" cognito-idp update-user-pool --user-pool-id "$pool" \
+      --deletion-protection INACTIVE >/dev/null
     "${AWS[@]}" cognito-idp delete-user-pool --user-pool-id "$pool"
   fi
 done
