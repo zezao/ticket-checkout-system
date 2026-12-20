@@ -477,6 +477,62 @@ After both services are stable, the api task should show **RUNNING** and appear
 as **healthy** in `ticket-checkout-api-tg` -> Targets, and both log groups should
 contain their startup JSON lines.
 
+## Stage 9: Cognito user pool, app client and smoke user
+
+Work in **Cognito** in `us-east-1`.
+
+### 1. Create the user pool
+
+**User pools** -> **Create user pool**:
+
+- Sign-in experience:
+  - Cognito user pool sign-in options: **Email**
+- Security requirements:
+  - Password policy: Cognito defaults (minimum 8, upper, lower, number, symbol)
+  - MFA: **No MFA** (demo)
+- Sign-up experience:
+  - Self-service sign-up: **off** (admin-created users only)
+- Message delivery: default / no email sending needed
+- Integrate your app:
+  - User pool name: `ticket-checkout-users`
+  - Hosted UI: **off** (API-only)
+  - Initial app client:
+    - App type: **Public client** (no client secret)
+    - App client name: `ticket-checkout-web`
+    - Authentication flows: enable **ALLOW_USER_PASSWORD_AUTH** and
+      **ALLOW_USER_SRP_AUTH** (refresh token flow can stay on)
+- Review and create.
+
+Record the **User pool ID** (for example `us-east-1_AbCdEfGhI`) and the
+**app client ID**. The JWT issuer is
+`https://cognito-idp.us-east-1.amazonaws.com/<user-pool-id>`.
+
+### 2. Create the smoke user
+
+**User pool -> Users -> Create user**:
+
+- Email / username: `smoke@example.com`
+- Mark email as verified
+- Set a permanent password that meets the policy, for example
+  `SmokeTest-2026!Pass` (turn off "require password change on first sign-in"
+  if that option is shown)
+
+If the console creates a temporary password instead, make it permanent from
+the CLI:
+
+```sh
+aws cognito-idp admin-set-user-password --profile ticket --region us-east-1 \
+  --user-pool-id <user-pool-id> --username smoke@example.com \
+  --password 'SmokeTest-2026!Pass' --permanent
+```
+
+### 3. Store the smoke password
+
+In **Secrets Manager** create `ticket-checkout/smoke-password`:
+**Other type of secret** -> **Plaintext** with just the password value, tag
+`Project=ticket-checkout`, rotation off. The execution role already allows
+`ticket-checkout/smoke-password-*`.
+
 ## Resource names and tags
 
 Use these names consistently; the teardown command and later stages rely on
