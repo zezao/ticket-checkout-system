@@ -439,6 +439,44 @@ Load Balancer**:
 - Tag: `Project=ticket-checkout`
 - Create and wait for state **Active**. Record the ALB DNS name and ARN.
 
+## Stage 8: ECS services
+
+Create both services from **ECS** -> **ticket-checkout-cluster** -> **Services**
+-> **Create**.
+
+### API service
+
+- Launch type: **FARGATE**
+- Family: `ticket-checkout-api`, revision latest
+- Service name: `ticket-checkout-api`
+- Desired tasks: **1**
+- Deployment type: Rolling update; auto scaling off
+- Networking:
+  - VPC: `ticket-checkout-vpc`
+  - Subnets: the two **public** subnets (public1-us-east-1a, public2-us-east-1b)
+    so tasks can reach ECR, Secrets Manager and CloudWatch Logs without NAT
+  - Security group: `ticket-checkout-api-sg` only
+  - **Public IP: ENABLED**
+- Load balancing:
+  - Load balancer type: Application Load Balancer
+  - Existing load balancer: `ticket-checkout-alb`, listener HTTP 80
+  - Existing target group: `ticket-checkout-api-tg`
+  - Health check grace period: 30 seconds (if shown)
+- Tag: `Project=ticket-checkout`
+
+### Worker service
+
+Same as above, except:
+
+- Family `ticket-checkout-worker`, service name `ticket-checkout-worker`
+- No load balancer (`None`)
+- Security group `ticket-checkout-worker-sg` only
+- Public IP: **ENABLED** (egress only; the group allows no inbound)
+
+After both services are stable, the api task should show **RUNNING** and appear
+as **healthy** in `ticket-checkout-api-tg` -> Targets, and both log groups should
+contain their startup JSON lines.
+
 ## Resource names and tags
 
 Use these names consistently; the teardown command and later stages rely on
