@@ -481,27 +481,29 @@ contain their startup JSON lines.
 
 Work in **Cognito** in `us-east-1`.
 
-### 1. Create the user pool
+### 1. Create the user pool and app client
 
-**User pools** -> **Create user pool**:
+The current Cognito console uses an application-first flow. From **User pools**
+-> **Create user pool**:
 
-- Sign-in experience:
-  - Cognito user pool sign-in options: **Email**
-- Security requirements:
-  - Password policy: Cognito defaults (minimum 8, upper, lower, number, symbol)
-  - MFA: **No MFA** (demo)
-- Sign-up experience:
-  - Self-service sign-up: **off** (admin-created users only)
-- Message delivery: default / no email sending needed
-- Integrate your app:
-  - User pool name: `ticket-checkout-users`
-  - Hosted UI: **off** (API-only)
-  - Initial app client:
-    - App type: **Public client** (no client secret)
-    - App client name: `ticket-checkout-web`
-    - Authentication flows: enable **ALLOW_USER_PASSWORD_AUTH** and
-      **ALLOW_USER_SRP_AUTH** (refresh token flow can stay on)
-- Review and create.
+- **Define your application**:
+  - Application type: **Single-page application (SPA)** (this creates a public
+    app client without a client secret)
+  - Name your application: `ticket-checkout-users`
+- **Configure options**:
+  - Options for sign-in identifiers: **Email**
+  - Required attributes for sign-up: **email**
+  - Return URL: `http://localhost:3000/callback` (unused, but required by the
+    wizard)
+- Choose **Create user directory** / **Create your application**.
+
+Then adjust the defaults on the new user pool:
+
+1. **Sign-up experience**: edit and turn **self-service sign-up off**.
+2. **App clients** -> select the client -> **Authentication flows**: enable
+   **ALLOW_USER_PASSWORD_AUTH** (keep `ALLOW_USER_SRP_AUTH` and refresh token
+   flow on). Confirm the client is a public client with **no client secret**.
+3. **Tags**: add `Project=ticket-checkout`.
 
 Record the **User pool ID** (for example `us-east-1_AbCdEfGhI`) and the
 **app client ID**. The JWT issuer is
