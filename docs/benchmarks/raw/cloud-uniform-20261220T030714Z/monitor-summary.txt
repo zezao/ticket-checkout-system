@@ -1,0 +1,1 @@
+not_collected=pool,outbox_lag,postgres_cpu (metrics endpoints are internal-only; k6 results only)

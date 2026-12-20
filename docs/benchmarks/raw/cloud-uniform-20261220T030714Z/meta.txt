@@ -1,0 +1,9 @@
+scenario=uniform
+commit=cc0a704
+vus=50
+duration=30s
+event_id=0199b000-0000-7000-8000-000000000001
+started_at=20261220T030714Z
+host=aws-ecs-fargate us-east-1 (load generator: 0.5 vCPU / 1 GiB x86_64 Fargate task, k6 2.4.0)
+target=http://internal-ticket-checkout-alb-1989276265.us-east-1.elb.amazonaws.com (internal ALB -> ECS Fargate api; API Gateway/Cognito bypassed)
+backend=api/worker 0.25 vCPU / 0.5 GiB ARM64 Fargate; RDS PostgreSQL 17.12 db.t4g.micro single-AZ; ElastiCache Redis 7.1 cache.t4g.micro single node
