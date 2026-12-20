@@ -49,8 +49,9 @@ Then add the repository variable in GitHub (**Settings → Secrets and variables
 
 ## GitHub Actions deployment
 
-`.github/workflows/deploy.yml` runs on every push to `main` and on manual
-`workflow_dispatch`:
+`.github/workflows/deploy.yml` is manual-only: start it from **Actions →
+Deploy → Run workflow** (it deploys the selected commit on `main`). CI still
+runs automatically on every push and pull request; only deployment is manual.
 
 1. **test** — `golangci-lint run` and `go test -race ./...` (including the
    Testcontainers integration suites). A red build stops the pipeline.

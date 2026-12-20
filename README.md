@@ -391,9 +391,10 @@ stay in private subnets.
 ./deploy/bootstrap.sh   # once: S3 Terraform state bucket + GitHub OIDC deploy role
 ```
 
-Then add the `AWS_ROLE_ARN` repository variable in GitHub. Pushes to `main` run
-the tests, build and push the image, apply Terraform, run the migration/seed
-ECS tasks, roll the services and run `deploy/smoke.sh` through the API Gateway
+Then add the `AWS_ROLE_ARN` repository variable in GitHub. Deploys are manual:
+**Actions → Deploy → Run workflow** runs the tests, builds and pushes the
+image, applies Terraform, runs the migration/seed ECS tasks, rolls the services
+and runs `deploy/smoke.sh` through the API Gateway
 (see `.github/workflows/deploy.yml`). Destroy from **Actions → Destroy**, or
 locally with `make tf-destroy`. Details and the local Terraform workflow are in
 [`docs/deploy/README.md`](docs/deploy/README.md); the manual console
