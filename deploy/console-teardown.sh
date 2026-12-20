@@ -83,6 +83,19 @@ for pool in $POOL_IDS; do
     # The current console enables deletion protection by default.
     "${AWS[@]}" cognito-idp update-user-pool --user-pool-id "$pool" \
       --deletion-protection INACTIVE >/dev/null
+    # The application-first wizard also creates a hosted domain.
+    domain=$("${AWS[@]}" cognito-idp describe-user-pool --user-pool-id "$pool" \
+      --query 'UserPool.Domain' --output text 2>/dev/null || true)
+    if have "$domain"; then
+      say "cognito domain: $domain"
+      "${AWS[@]}" cognito-idp delete-user-pool-domain \
+        --user-pool-id "$pool" --domain "$domain"
+      for _ in $(seq 1 24); do
+        if ! "${AWS[@]}" cognito-idp describe-user-pool-domain \
+          --domain "$domain" >/dev/null 2>&1; then break; fi
+        sleep 5
+      done
+    fi
     "${AWS[@]}" cognito-idp delete-user-pool --user-pool-id "$pool"
   fi
 done
@@ -112,7 +125,7 @@ if "${AWS[@]}" ecs describe-clusters --clusters "$CLUSTER" \
   fi
   say "ecs cluster: $CLUSTER"
   if [ "$YES" -eq 1 ]; then
-    "${AWS[@]}" ecs delete-cluster --cluster "$CLUSTER" --force >/dev/null
+    "${AWS[@]}" ecs delete-cluster --cluster "$CLUSTER" >/dev/null
   fi
 fi
 
@@ -246,21 +259,43 @@ done
 
 # ---------------------------------------------------- security groups and VPC
 if have "$VPC_ID"; then
-  SG_NAMES=$("${AWS[@]}" ec2 describe-security-groups \
-    --filters "Name=vpc-id,Values=${VPC_ID}" \
-    --query "SecurityGroups[?GroupName!='default' && starts_with(GroupName,'${PREFIX}')].GroupName" --output text 2>/dev/null || true)
-  for name in $SG_NAMES; do
-    sg_id=$("${AWS[@]}" ec2 describe-security-groups \
-      --filters "Name=vpc-id,Values=${VPC_ID}" "Name=group-name,Values=${name}" \
-      --query 'SecurityGroups[0].GroupId' --output text)
-    say "security group: $name ($sg_id)"
-    if [ "$YES" -eq 1 ]; then
-      for _ in $(seq 1 20); do
-        if "${AWS[@]}" ec2 delete-security-group --group-id "$sg_id" >/dev/null 2>&1; then break; fi
-        sleep 5
-      done
+  if [ "$YES" -eq 0 ]; then
+    SG_NAMES=$("${AWS[@]}" ec2 describe-security-groups \
+      --filters "Name=vpc-id,Values=${VPC_ID}" \
+      --query "SecurityGroups[?GroupName!='default' && starts_with(GroupName,'${PREFIX}')].[GroupName,GroupId]" --output text 2>/dev/null || true)
+    while IFS=$'\t' read -r name sg_id; do
+      [ -z "$name" ] && continue
+      say "security group: $name ($sg_id)"
+    done <<EOF
+$SG_NAMES
+EOF
+  else
+    # Groups reference each other (api -> alb -> vpclink, db/redis -> api/worker),
+    # so delete them in repeated passes until none remain.
+    sgs_gone=0
+    for _ in $(seq 1 24); do
+      SG_LIST=$("${AWS[@]}" ec2 describe-security-groups \
+        --filters "Name=vpc-id,Values=${VPC_ID}" \
+        --query "SecurityGroups[?GroupName!='default' && starts_with(GroupName,'${PREFIX}')].[GroupName,GroupId]" --output text 2>/dev/null || true)
+      if [ -z "$SG_LIST" ]; then
+        sgs_gone=1
+        break
+      fi
+      while IFS=$'\t' read -r name sg_id; do
+        [ -z "$name" ] && continue
+        if "${AWS[@]}" ec2 delete-security-group --group-id "$sg_id" >/dev/null 2>&1; then
+          say "security group: $name ($sg_id)"
+        fi
+      done <<EOF
+$SG_LIST
+EOF
+      sleep 5
+    done
+    if [ "$sgs_gone" -ne 1 ]; then
+      say "ERROR: security groups still present in ${VPC_ID}" >&2
+      exit 1
     fi
-  done
+  fi
 
   SUBNET_IDS=$("${AWS[@]}" ec2 describe-subnets \
     --filters "Name=vpc-id,Values=${VPC_ID}" \
@@ -295,10 +330,18 @@ if have "$VPC_ID"; then
 
   say "vpc: $VPC_ID"
   if [ "$YES" -eq 1 ]; then
+    vpc_gone=0
     for _ in $(seq 1 30); do
-      if "${AWS[@]}" ec2 delete-vpc --vpc-id "$VPC_ID" >/dev/null 2>&1; then break; fi
+      if "${AWS[@]}" ec2 delete-vpc --vpc-id "$VPC_ID" >/dev/null 2>&1; then
+        vpc_gone=1
+        break
+      fi
       sleep 5
     done
+    if [ "$vpc_gone" -ne 1 ]; then
+      say "ERROR: could not delete vpc ${VPC_ID}" >&2
+      exit 1
+    fi
   fi
 fi
 
